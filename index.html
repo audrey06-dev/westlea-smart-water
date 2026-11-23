@@ -1,0 +1,943 @@
+<!doctype html>
+<html lang="en">
+<link rel="manifest" href="manifest.json">
+ <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <style>
+        html, body, #map {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+        }
+        </style>
+        <title></title>
+    </head>
+    <body>
+        <div id="map">
+        </div>
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/L.Control.Layers.Tree.min.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="data/westleabasebuilding_0.js"></script>
+        <script src="data/depot_1.js"></script>
+        <script src="data/westleabasesmartmetres_2.js"></script>
+        <script src="data/westleabasefaultroutes_3.js"></script>
+        <script src="data/roadshighway_4.js"></script>
+        <script>
+        var map = L.map('map', {
+            zoomControl:false, maxZoom:28, minZoom:1
+        }).fitBounds([[-17.824385274872363,30.970263311282004],[-17.817637455136584,30.983864089210996]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('<a href="https://github.com/qgis2web/qgis2web" target="_blank">qgis2web</a> &middot; <a href="https://leafletjs.com" title="A JS library for interactive maps">Leaflet</a> &middot; <a href="https://qgis.org">QGIS</a>');
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // modify popup if contains media
+        function addClassToPopupIfMedia(content, popup) {
+            var tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            var imgTd = tempDiv.querySelector('td img');
+            if (imgTd) {
+                var src = imgTd.getAttribute('src');
+                if (/\.(jpg|jpeg|png|gif|bmp|webp|avif)$/i.test(src)) {
+                    popup._contentNode.classList.add('media');
+                    var img = popup._contentNode.querySelector('td img');
+                    if (img) {
+                        // If already loaded (cache), update immediately
+                        if (img.complete && img.naturalHeight > 0) {
+                            popup.update();
+                        } else {
+                            img.addEventListener('load', function() {
+                                popup.update();
+                            });
+                            img.addEventListener('error', function() {
+                                popup.update();
+                            });
+                        }
+                    }
+                } else if (/\.(mp3|wav|ogg|aac)$/i.test(src)) {
+                    var audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = src;
+                    imgTd.parentNode.replaceChild(audio, imgTd);
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp4|webm|ogg|mov)$/i.test(src)) {
+                    var video = document.createElement('video');
+                    video.controls = true;
+                    video.src = src;
+                    video.style.width = "400px";
+                    video.style.height = "300px";
+                    video.style.maxHeight = "60vh";
+                    video.style.maxWidth = "60vw";
+                    imgTd.parentNode.replaceChild(video, imgTd);
+                    popup._contentNode.classList.add('media');
+                    // Aggiorna il popup quando il video carica i metadati
+                    video.addEventListener('loadedmetadata', function() {
+                        popup.update();
+                    });
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else {
+                    popup._contentNode.classList.remove('media');
+                }
+            } else {
+                popup._contentNode.classList.remove('media');
+            }
+        }
+        var zoomControl = L.control.zoom({
+            position: 'topleft'
+        }).addTo(map);
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        function pop_westleabasebuilding_0(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['fid'] !== null ? autolinker.link(String(feature.properties['fid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['full_id'] !== null ? autolinker.link(String(feature.properties['full_id']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['osm_id'] !== null ? autolinker.link(String(feature.properties['osm_id']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['osm_type'] !== null ? autolinker.link(String(feature.properties['osm_type']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['building'] !== null ? autolinker.link(String(feature.properties['building']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['name'] !== null ? autolinker.link(String(feature.properties['name']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['amenity'] !== null ? autolinker.link(String(feature.properties['amenity']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['brand'] !== null ? autolinker.link(String(feature.properties['brand']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['wheelchair'] !== null ? autolinker.link(String(feature.properties['wheelchair']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_westleabasebuilding_0_0() {
+            return {
+                pane: 'pane_westleabasebuilding_0',
+                opacity: 1,
+                color: 'rgba(69,67,67,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(129,126,121,1.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_westleabasebuilding_0');
+        map.getPane('pane_westleabasebuilding_0').style.zIndex = 400;
+        map.getPane('pane_westleabasebuilding_0').style['mix-blend-mode'] = 'normal';
+        var layer_westleabasebuilding_0 = new L.geoJson(json_westleabasebuilding_0, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_westleabasebuilding_0',
+            layerName: 'layer_westleabasebuilding_0',
+            pane: 'pane_westleabasebuilding_0',
+            onEachFeature: pop_westleabasebuilding_0,
+            style: style_westleabasebuilding_0_0,
+        });
+        bounds_group.addLayer(layer_westleabasebuilding_0);
+        map.addLayer(layer_westleabasebuilding_0);
+        function pop_depot_1(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['fid'] !== null ? autolinker.link(String(feature.properties['fid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_depot_1_0() {
+            return {
+                pane: 'pane_depot_1',
+                radius: 7.0,
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1,
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(48,16,247,1.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_depot_1');
+        map.getPane('pane_depot_1').style.zIndex = 401;
+        map.getPane('pane_depot_1').style['mix-blend-mode'] = 'normal';
+        var layer_depot_1 = new L.geoJson(json_depot_1, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_depot_1',
+            layerName: 'layer_depot_1',
+            pane: 'pane_depot_1',
+            onEachFeature: pop_depot_1,
+            pointToLayer: function (feature, latlng) {
+                var context = {
+                    feature: feature,
+                    variables: {}
+                };
+                return L.circleMarker(latlng, style_depot_1_0(feature));
+            },
+        });
+        bounds_group.addLayer(layer_depot_1);
+        map.addLayer(layer_depot_1);
+        function pop_westleabasesmartmetres_2(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">metre id</th>\
+                        <td class="visible-with-data" id="metre id">' + (feature.properties['metre id'] !== null ? autolinker.link(String(feature.properties['metre id']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">stand no</th>\
+                        <td class="visible-with-data" id="stand no">' + (feature.properties['stand no'] !== null ? autolinker.link(String(feature.properties['stand no']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">customer</th>\
+                        <td class="visible-with-data" id="customer">' + (feature.properties['customer'] !== null ? autolinker.link(String(feature.properties['customer']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">litres left</th>\
+                        <td class="visible-with-data" id="litres left">' + (feature.properties['litres left'] !== null ? autolinker.link(String(feature.properties['litres left']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">status</th>\
+                        <td class="visible-with-data" id="status">' + (feature.properties['status'] !== null ? autolinker.link(String(feature.properties['status']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">loan litres</th>\
+                        <td class="visible-with-data" id="loan litres">' + (feature.properties['loan litres'] !== null ? autolinker.link(String(feature.properties['loan litres']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">loan due</th>\
+                        <td class="visible-with-data" id="loan due">' + (feature.properties['loan due'] !== null ? autolinker.link(String(feature.properties['loan due']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_westleabasesmartmetres_2_0(feature) {
+            switch(String(feature.properties['status'])) {
+                case 'Active':
+                    return {
+                pane: 'pane_westleabasesmartmetres_2',
+                radius: 7.6,
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1,
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(0,234,27,1.0)',
+                interactive: true,
+            }
+                    break;
+                case 'Faulty':
+                    return {
+                pane: 'pane_westleabasesmartmetres_2',
+                radius: 7.6,
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1,
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(227,26,28,1.0)',
+                interactive: true,
+            }
+                    break;
+                case 'Low Credit':
+                    return {
+                pane: 'pane_westleabasesmartmetres_2',
+                radius: 7.6,
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1,
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(244,136,11,1.0)',
+                interactive: true,
+            }
+                    break;
+                default:
+                    return {
+                pane: 'pane_westleabasesmartmetres_2',
+                radius: 4.0,
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1,
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(46,225,123,1.0)',
+                interactive: true,
+            }
+                    break;
+            }
+        }
+        map.createPane('pane_westleabasesmartmetres_2');
+        map.getPane('pane_westleabasesmartmetres_2').style.zIndex = 402;
+        map.getPane('pane_westleabasesmartmetres_2').style['mix-blend-mode'] = 'normal';
+        var layer_westleabasesmartmetres_2 = new L.geoJson(json_westleabasesmartmetres_2, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_westleabasesmartmetres_2',
+            layerName: 'layer_westleabasesmartmetres_2',
+            pane: 'pane_westleabasesmartmetres_2',
+            onEachFeature: pop_westleabasesmartmetres_2,
+            pointToLayer: function (feature, latlng) {
+                var context = {
+                    feature: feature,
+                    variables: {}
+                };
+                return L.circleMarker(latlng, style_westleabasesmartmetres_2_0(feature));
+            },
+        });
+        bounds_group.addLayer(layer_westleabasesmartmetres_2);
+        map.addLayer(layer_westleabasesmartmetres_2);
+        function pop_westleabasefaultroutes_3(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['fid'] !== null ? autolinker.link(String(feature.properties['fid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['metre id'] !== null ? autolinker.link(String(feature.properties['metre id']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['stand no'] !== null ? autolinker.link(String(feature.properties['stand no']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['customer'] !== null ? autolinker.link(String(feature.properties['customer']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['litres left'] !== null ? autolinker.link(String(feature.properties['litres left']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['status'] !== null ? autolinker.link(String(feature.properties['status']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['loan litres'] !== null ? autolinker.link(String(feature.properties['loan litres']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['loan due'] !== null ? autolinker.link(String(feature.properties['loan due']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['start'] !== null ? autolinker.link(String(feature.properties['start']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['end'] !== null ? autolinker.link(String(feature.properties['end']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['cost'] !== null ? autolinker.link(String(feature.properties['cost']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_westleabasefaultroutes_3_0() {
+            return {
+                pane: 'pane_westleabasefaultroutes_3',
+                opacity: 1,
+                color: 'rgba(244,25,218,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 5.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_westleabasefaultroutes_3');
+        map.getPane('pane_westleabasefaultroutes_3').style.zIndex = 403;
+        map.getPane('pane_westleabasefaultroutes_3').style['mix-blend-mode'] = 'normal';
+        var layer_westleabasefaultroutes_3 = new L.geoJson(json_westleabasefaultroutes_3, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_westleabasefaultroutes_3',
+            layerName: 'layer_westleabasefaultroutes_3',
+            pane: 'pane_westleabasefaultroutes_3',
+            onEachFeature: pop_westleabasefaultroutes_3,
+            style: style_westleabasefaultroutes_3_0,
+        });
+        bounds_group.addLayer(layer_westleabasefaultroutes_3);
+        map.addLayer(layer_westleabasefaultroutes_3);
+        function pop_roadshighway_4(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['fid'] !== null ? autolinker.link(String(feature.properties['fid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['full_id'] !== null ? autolinker.link(String(feature.properties['full_id']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['osm_id'] !== null ? autolinker.link(String(feature.properties['osm_id']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['osm_type'] !== null ? autolinker.link(String(feature.properties['osm_type']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['highway'] !== null ? autolinker.link(String(feature.properties['highway']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['construction'] !== null ? autolinker.link(String(feature.properties['construction']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['service'] !== null ? autolinker.link(String(feature.properties['service']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['junction'] !== null ? autolinker.link(String(feature.properties['junction']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['ref'] !== null ? autolinker.link(String(feature.properties['ref']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['old_ref'] !== null ? autolinker.link(String(feature.properties['old_ref']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['maxspeed'] !== null ? autolinker.link(String(feature.properties['maxspeed']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['lanes'] !== null ? autolinker.link(String(feature.properties['lanes']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['cutting'] !== null ? autolinker.link(String(feature.properties['cutting']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['alt_ref'] !== null ? autolinker.link(String(feature.properties['alt_ref']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['surface'] !== null ? autolinker.link(String(feature.properties['surface']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['oneway'] !== null ? autolinker.link(String(feature.properties['oneway']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['name'] !== null ? autolinker.link(String(feature.properties['name']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_roadshighway_4_0() {
+            return {
+                pane: 'pane_roadshighway_4',
+                opacity: 1,
+                color: 'rgba(213,180,60,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 1.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_roadshighway_4');
+        map.getPane('pane_roadshighway_4').style.zIndex = 404;
+        map.getPane('pane_roadshighway_4').style['mix-blend-mode'] = 'normal';
+        var layer_roadshighway_4 = new L.geoJson(json_roadshighway_4, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_roadshighway_4',
+            layerName: 'layer_roadshighway_4',
+            pane: 'pane_roadshighway_4',
+            onEachFeature: pop_roadshighway_4,
+            style: style_roadshighway_4_0,
+        });
+        bounds_group.addLayer(layer_roadshighway_4);
+        map.addLayer(layer_roadshighway_4);
+        var overlaysTree = [
+            {label: '<img src="legend/roadshighway_4.png" /> roads — highway', layer: layer_roadshighway_4},
+            {label: '<img src="legend/westleabasefaultroutes_3.png" /> westlea base  — fault routes', layer: layer_westleabasefaultroutes_3},
+            {label: 'westlea base  — smart metres<br /><table><tr><td style="text-align: center;"><img src="legend/westleabasesmartmetres_2_Active0.png" /></td><td>Active</td></tr><tr><td style="text-align: center;"><img src="legend/westleabasesmartmetres_2_Faulty1.png" /></td><td>Faulty</td></tr><tr><td style="text-align: center;"><img src="legend/westleabasesmartmetres_2_LowCredit2.png" /></td><td>Low Credit</td></tr><tr><td style="text-align: center;"><img src="legend/westleabasesmartmetres_2_3.png" /></td><td></td></tr></table>', layer: layer_westleabasesmartmetres_2},
+            {label: '<img src="legend/depot_1.png" /> depot ', layer: layer_depot_1},
+            {label: '<img src="legend/westleabasebuilding_0.png" /> westlea base  — building', layer: layer_westleabasebuilding_0},]
+        var lay = L.control.layers.tree(null, overlaysTree,{
+            //namedToggle: true,
+            //selectorBack: false,
+            //closedSymbol: '&#8862; &#x1f5c0;',
+            //openedSymbol: '&#8863; &#x1f5c1;',
+            //collapseAll: 'Collapse all',
+            //expandAll: 'Expand all',
+            collapsed: false, 
+        });
+        lay.addTo(map);
+		document.addEventListener("DOMContentLoaded", function() {
+            // set new Layers List height which considers toggle icon
+            function newLayersListHeight() {
+                var layerScrollbarElement = document.querySelector('.leaflet-control-layers-scrollbar');
+                if (layerScrollbarElement) {
+                    var layersListElement = document.querySelector('.leaflet-control-layers-list');
+                    var originalHeight = layersListElement.style.height 
+                        || window.getComputedStyle(layersListElement).height;
+                    var newHeight = parseFloat(originalHeight) - 50;
+                    layersListElement.style.height = newHeight + 'px';
+                }
+            }
+            var isLayersListExpanded = true;
+            var controlLayersElement = document.querySelector('.leaflet-control-layers');
+            var toggleLayerControl = document.querySelector('.leaflet-control-layers-toggle');
+            // toggle Collapsed/Expanded and apply new Layers List height
+            toggleLayerControl.addEventListener('click', function() {
+                if (isLayersListExpanded) {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                } else {
+                    controlLayersElement.classList.add('leaflet-control-layers-expanded');
+                }
+                isLayersListExpanded = !isLayersListExpanded;
+                newLayersListHeight()
+            });	
+			// apply new Layers List height if toggle layerstree
+			if (controlLayersElement) {
+				controlLayersElement.addEventListener('click', function(event) {
+					var toggleLayerHeaderPointer = event.target.closest('.leaflet-layerstree-header-pointer span');
+					if (toggleLayerHeaderPointer) {
+						newLayersListHeight();
+					}
+				});
+			}
+            // Collapsed/Expanded at Start to apply new height
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            // Collapsed touch/small screen
+            var isSmallScreen = window.innerWidth < 650;
+            if (isSmallScreen) {
+                setTimeout(function() {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                    isLayersListExpanded = !isLayersListExpanded;
+                }, 500);
+            }  
+        });       
+        setBounds();
+        </script>
+  <!-- === ROLE-BASED SMART WATER PORTAL (CUSTOMER ONLY vs ADMIN GIS DASHBOARD) === -->
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #020617; }
+  
+  /* Default: Map is HIDDEN for privacy until Admin logs in */
+  #map { display: none !important; position: fixed !important; top: 0 !important; left: 0 !important; width: calc(100% - 390px) !important; height: 100vh !important; z-index: 1; }
+  body.admin-mode #map { display: block !important; }
+
+  /* Default: Customer Portal is CENTERED like a standalone mobile/web app */
+  #customer-portal {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 420px; max-width: 95vw; max-height: 94vh;
+    background: #0f172a; color: #f8fafc; font-family: 'Segoe UI', Arial, sans-serif;
+    z-index: 9999; display: flex; flex-direction: column;
+    border-radius: 14px; border: 1px solid #334155;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.7); overflow-y: auto; transition: all 0.25s ease;
+  }
+
+  /* Admin Mode: Portal docks to the right side next to the GIS map */
+  body.admin-mode #customer-portal {
+    top: 0; left: auto; right: 0; transform: none;
+    width: 390px; max-width: 100vw; height: 100vh; max-height: 100vh;
+    border-radius: 0; border: none; border-left: 1px solid #334155;
+  }
+
+  @media (max-width: 768px) {
+    body.admin-mode #map { width: 100% !important; height: 48vh !important; }
+    body.admin-mode #customer-portal { top: 48vh; width: 100%; height: 52vh; }
+  }
+
+  .cp-header { background: linear-gradient(135deg, #0284c7, #0369a1); padding: 15px 18px; display: flex; justify-content: space-between; align-items: center; }
+  .cp-header h2 { margin: 0; font-size: 16px; }
+  .cp-header p { margin: 3px 0 0; font-size: 11px; color: #e0f2fe; }
+  .cp-body { padding: 16px; flex: 1; }
+  .cp-label { font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700; margin-bottom: 5px; display: block; }
+  .cp-input, .cp-select { width: 100%; padding: 9px 11px; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #fff; font-size: 13px; box-sizing: border-box; margin-bottom: 10px; }
+  .cp-btn { padding: 9px 14px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 13px; }
+  .cp-btn-primary { background: #0284c7; color: #fff; width: 100%; }
+  .cp-btn-green { background: #16a34a; color: #fff; width: 100%; margin-top: 6px; }
+  .cp-btn-amber { background: #d97706; color: #fff; width: 100%; margin-top: 6px; }
+  .cp-btn-logout { background: rgba(15,23,42,0.45); color: #fff; font-size: 11px; padding: 5px 10px; border: 1px solid rgba(255,255,255,0.25); }
+  .cp-card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 13px; margin-bottom: 12px; }
+  .cp-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .cp-stat { background: #0f172a; padding: 9px; border-radius: 6px; border: 1px solid #334155; }
+  .cp-stat span { display: block; font-size: 11px; color: #94a3b8; }
+  .cp-stat strong { font-size: 15px; color: #38bdf8; }
+  .badge { padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; }
+  .badge-Active { background: #14532d; color: #4ade80; }
+  .badge-Low { background: #78350f; color: #fbbf24; }
+  .badge-Faulty { background: #7f1d1d; color: #f87171; }
+  .cp-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .cp-tab { flex: 1; padding: 8px; text-align: center; background: #1e293b; border: 1px solid #334155; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; }
+  .cp-tab.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  .token-box { background: #064e3b; border: 1px dashed #34d399; color: #a7f3d0; padding: 10px; border-radius: 6px; margin-top: 10px; font-size: 12px; text-align: center; }
+  .token-code { display: block; font-size: 15px; font-weight: 800; letter-spacing: 1px; color: #fff; margin: 5px 0; }
+  .err-box { background: #7f1d1d; color: #fecaca; padding: 9px; border-radius: 6px; font-size: 12px; margin-top: 8px; }
+  .fault-item { display: flex; justify-content: space-between; align-items: center; padding: 7px 9px; background: #0f172a; border-radius: 6px; margin-top: 6px; font-size: 12px; border-left: 3px solid #ef4444; cursor: pointer; }
+  .fault-item:hover { background: #172554; }
+</style>
+
+<div id="customer-portal">
+  <div class="cp-header">
+    <div><h2>💧 Harare Smart Water</h2><p id="portal-subtitle">Westlea Customer Self-Service App</p></div>
+    <button id="btn-logout" class="cp-btn cp-btn-logout" style="display:none;" onclick="logoutUser()">🔒 Log Out</button>
+  </div>
+  <div class="cp-body">
+    <!-- LOGIN SCREEN -->
+    <div id="cp-login-view">
+      <div class="cp-card">
+        <label class="cp-label">Meter ID or Stand Number</label>
+        <input type="text" id="login-id" class="cp-input" value="HRE-WL-001">
+        <label class="cp-label">4-Digit Security PIN</label>
+        <input type="password" id="login-pin" class="cp-input" maxlength="4" value="1234">
+        <button class="cp-btn cp-btn-primary" onclick="authenticateUser()">🔓 Sign In</button>
+        <div id="login-msg"></div>
+      </div>
+      <div class="cp-card" style="font-size:11px; color:#94a3b8; line-height:1.5;">
+        <strong>Access Roles:</strong><br>
+        • <strong>Resident Portal:</strong> Enter Meter ID (e.g. <code>HRE-WL-001</code>) &amp; PIN <strong>1234</strong><br>
+        • <strong>Utility Admin &amp; GIS Map:</strong> Enter ID <code>ADMIN</code> &amp; PIN <strong>9999</strong>
+      </div>
+    </div>
+
+    <!-- CUSTOMER-ONLY VIEW (NO MAP ACCESS) -->
+    <div id="cp-account-view" style="display:none;">
+      <div class="cp-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div><strong id="acc-name" style="font-size:15px;">-</strong><div style="font-size:12px; color:#94a3b8;">Meter: <span id="acc-id">-</span> | Stand: <span id="acc-stand">-</span></div></div>
+          <span id="acc-status" class="badge">-</span>
+        </div>
+        <div class="cp-stat-grid">
+          <div class="cp-stat"><span>Litres Remaining</span><strong id="acc-litres">0 L</strong></div>
+          <div class="cp-stat"><span>Water Loan Owed</span><strong id="acc-loan" style="color:#fbbf24;">0 L</strong></div>
+        </div>
+        <div style="font-size:11px; color:#94a3b8; margin-top:8px;">Repayment Due Date: <strong id="acc-due" style="color:#e2e8f0;">None</strong></div>
+      </div>
+      <div class="cp-tabs">
+        <div class="cp-tab active" id="tab-topup" onclick="switchTab('topup')">💳 Top-Up</div>
+        <div class="cp-tab" id="tab-borrow" onclick="switchTab('borrow')">🆘 Borrow</div>
+        <div class="cp-tab" id="tab-pin" onclick="switchTab('pin')">🔑 PIN</div>
+      </div>
+      <div id="panel-topup" class="cp-card">
+        <label class="cp-label">Payment Channel</label>
+        <select id="pay-method" class="cp-select"><option value="EcoCash USD">EcoCash (USD)</option><option value="OneMoney">OneMoney</option><option value="InnBucks">InnBucks</option></select>
+        <label class="cp-label">Mobile Number</label>
+        <input type="text" id="pay-phone" class="cp-input" placeholder="0772 123 456">
+        <label class="cp-label">Amount in USD ($1 = 1,000 L)</label>
+        <input type="number" id="pay-usd" class="cp-input" value="2" min="1" step="0.5">
+        <button class="cp-btn cp-btn-green" onclick="processTopUp()">Pay &amp; Generate 20-Digit Token</button>
+        <div id="topup-msg"></div>
+      </div>
+      <div id="panel-borrow" class="cp-card" style="display:none;">
+        <p style="font-size:12px; color:#cbd5e1; margin-top:0;">Borrow up to <strong>500 L</strong> emergency water at <strong>10% interest</strong> (repayable in 14 days).</p>
+        <select id="borrow-amount" class="cp-select"><option value="200">200 L (Repay 220 L)</option><option value="350">350 L (Repay 385 L)</option><option value="500" selected>500 L (Repay 550 L)</option></select>
+        <button class="cp-btn cp-btn-amber" onclick="processBorrow()">Request Water Loan</button>
+        <div id="borrow-msg"></div>
+      </div>
+      <div id="panel-pin" class="cp-card" style="display:none;">
+        <label class="cp-label">New 4-Digit Security PIN</label>
+        <input type="password" id="new-pin" class="cp-input" maxlength="4" placeholder="1234">
+        <button class="cp-btn cp-btn-primary" onclick="changePin()">Save New PIN</button>
+        <div id="pin-msg"></div>
+      </div>
+    </div>
+
+    <!-- ADMIN GIS & EXECUTIVE SUMMARY VIEW (MAP + SUMMARY) -->
+    <div id="cp-admin-view" style="display:none;">
+      <div class="cp-card">
+        <strong style="color:#38bdf8; font-size:14px;">📊 Westlea Network Summary</strong>
+        <div class="cp-stat-grid">
+          <div class="cp-stat"><span>Total Meters</span><strong id="adm-total">0</strong></div>
+          <div class="cp-stat"><span>Active Healthy</span><strong id="adm-active" style="color:#4ade80;">0</strong></div>
+          <div class="cp-stat"><span>Low Credit (&lt;500L)</span><strong id="adm-low" style="color:#fbbf24;">0</strong></div>
+          <div class="cp-stat"><span>Faulty Valves</span><strong id="adm-faulty" style="color:#f87171;">0</strong></div>
+        </div>
+        <div style="font-size:11px; color:#94a3b8; margin-top:9px;">
+          Total Water Reserve: <strong id="adm-litres" style="color:#e2e8f0;">0 L</strong> | Active Loans: <strong id="adm-loans" style="color:#fbbf24;">0 L</strong>
+        </div>
+      </div>
+
+      <div class="cp-card">
+        <strong style="color:#f87171; font-size:13px;">🚨 Faulty Meters (Click to Zoom on Map)</strong>
+        <div id="adm-fault-list" style="margin-top:6px;"></div>
+      </div>
+
+      <button class="cp-btn" style="background:#334155; color:#cbd5e1; width:100%; font-size:11px;" onclick="resetDemoData()">Reset Demo Database</button>
+    </div>
+  </div>
+</div>
+     <script>
+let currentFeature = null;
+const STORAGE_KEY = 'westlea_smart_water_v3';
+
+function getMD() {
+  if (typeof json_westleabasesmartmetres_2 !== 'undefined') return json_westleabasesmartmetres_2;
+  const k = Object.keys(window).find(function(x) { return x.indexOf('json_') === 0 ? x.indexOf('smartmetres') !== -1 : false; });
+  return k ? window[k] : null;
+}
+
+function getML() {
+  if (typeof layer_westleabasesmartmetres_2 !== 'undefined') return layer_westleabasesmartmetres_2;
+  const k = Object.keys(window).find(function(x) { return x.indexOf('layer_') === 0 ? x.indexOf('smartmetres') !== -1 : false; });
+  return k ? window[k] : null;
+}
+
+window.addEventListener('load', function() {
+  const md = getMD();
+  if (!md) return;
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    const parsed = JSON.parse(saved);
+    md.features.forEach(function(f, i) { if (parsed[i]) Object.assign(f.properties, parsed[i]); });
+  }
+  md.features.forEach(function(f) { if (!f.properties.pin) f.properties.pin = '1234'; });
+});
+
+function saveState() {
+  const md = getMD();
+  if (md) localStorage.setItem(STORAGE_KEY, JSON.stringify(md.features.map(function(f) { return f.properties; })));
+}
+
+function resetDemoData() { localStorage.removeItem(STORAGE_KEY); location.reload(); }
+
+function authenticateUser() {
+  const idInput = document.getElementById('login-id').value.trim().toUpperCase();
+  const pinInput = document.getElementById('login-pin').value.trim();
+  const msg = document.getElementById('login-msg');
+  msg.innerHTML = '';
+
+  if (idInput === 'ADMIN' ? pinInput === '9999' : false) {
+    document.body.classList.add('admin-mode');
+    document.getElementById('portal-subtitle').textContent = 'City of Harare Utility GIS Console';
+    document.getElementById('cp-login-view').style.display = 'none';
+    document.getElementById('cp-admin-view').style.display = 'block';
+    document.getElementById('btn-logout').style.display = 'inline-block';
+    renderAdminSummary();
+    setTimeout(function() {
+      const ml = getML();
+      if (typeof map !== 'undefined') { map.invalidateSize(true); if (ml ? ml.getBounds : false) map.fitBounds(ml.getBounds()); }
+    }, 150);
+    return;
+  }
+
+  const md = getMD();
+  if (!md) { msg.innerHTML = '<div class="err-box">Meter data not loaded.</div>'; return; }
+  const feat = md.features.find(function(f) {
+    return String(f.properties['metre id']).toUpperCase() === idInput ? true : String(f.properties['stand no']).toUpperCase() === idInput;
+  });
+  if (!feat) { msg.innerHTML = '<div class="err-box">Meter ID or Stand Number not found.</div>'; return; }
+  if (String(feat.properties.pin || '1234') !== pinInput) { msg.innerHTML = '<div class="err-box">Incorrect 4-digit PIN.</div>'; return; }
+
+  document.body.classList.remove('admin-mode');
+  currentFeature = feat;
+  document.getElementById('portal-subtitle').textContent = 'Resident Self-Service Account';
+  document.getElementById('cp-login-view').style.display = 'none';
+  document.getElementById('cp-account-view').style.display = 'block';
+  document.getElementById('btn-logout').style.display = 'inline-block';
+  updateUI();
+}
+
+function renderAdminSummary() {
+  const md = getMD();
+  if (!md) return;
+  const feats = md.features;
+  const faultyList = feats.filter(function(f) { return f.properties['status'] === 'Faulty'; });
+  document.getElementById('adm-total').textContent = feats.length;
+  document.getElementById('adm-active').textContent = feats.filter(function(f) { return f.properties['status'] === 'Active'; }).length;
+  document.getElementById('adm-low').textContent = feats.filter(function(f) { return f.properties['status'] === 'Low Credit'; }).length;
+  document.getElementById('adm-faulty').textContent = faultyList.length;
+  document.getElementById('adm-litres').textContent = Math.round(feats.reduce(function(s, f) { return s + (Number(f.properties['litres left']) || 0); }, 0)).toLocaleString() + ' L';
+  document.getElementById('adm-loans').textContent = Math.round(feats.reduce(function(s, f) { return s + (Number(f.properties['loan litres']) || 0); }, 0)).toLocaleString() + ' L';
+
+  const listEl = document.getElementById('adm-fault-list');
+  listEl.innerHTML = faultyList.length === 0 ? '<div style="font-size:12px; color:#94a3b8;">No active faults.</div>' : '';
+  faultyList.forEach(function(f) {
+    const p = f.properties;
+    const div = document.createElement('div');
+    div.className = 'fault-item';
+    div.innerHTML = '<span><strong>' + p['metre id'] + '</strong> (Stand ' + p['stand no'] + ')</span><span style="color:#38bdf8;">Zoom 🔍</span>';
+    div.onclick = function() {
+      if (typeof map !== 'undefined' ? f.geometry : false) map.setView([f.geometry.coordinates.at(1), f.geometry.coordinates.at(0)], 19);
+    };
+    listEl.appendChild(div);
+  });
+}
+
+function logoutUser() {
+  currentFeature = null;
+  document.body.classList.remove('admin-mode');
+  document.getElementById('portal-subtitle').textContent = 'Westlea Customer Self-Service App';
+  document.getElementById('cp-login-view').style.display = 'block';
+  document.getElementById('cp-account-view').style.display = 'none';
+  document.getElementById('cp-admin-view').style.display = 'none';
+  document.getElementById('btn-logout').style.display = 'none';
+  document.getElementById('login-pin').value = '';
+}
+
+function changePin() {
+  if (!currentFeature) return;
+  const np = document.getElementById('new-pin').value.trim();
+  const msg = document.getElementById('pin-msg');
+  if (!/^\d{4}$/.test(np)) { msg.innerHTML = '<div class="err-box">PIN must be 4 digits.</div>'; return; }
+  currentFeature.properties.pin = np;
+  saveState();
+  msg.innerHTML = '<div class="token-box">Security PIN updated!</div>';
+}
+
+function switchTab(tab) {
+  ['topup', 'borrow', 'pin'].forEach(function(t) {
+    document.getElementById('panel-' + t).style.display = t === tab ? 'block' : 'none';
+    document.getElementById('tab-' + t).className = 'cp-tab' + (t === tab ? ' active' : '');
+  });
+}
+
+function generateSTSToken() {
+  let parts = [];
+  for (let i = 0; i < 5; i++) parts.push(Math.floor(1000 + Math.random() * 9000));
+  return parts.join('-');
+}
+
+function updateUI() {
+  if (!currentFeature) return;
+  const p = currentFeature.properties;
+  document.getElementById('acc-name').textContent = p['customer'];
+  document.getElementById('acc-id').textContent = p['metre id'];
+  document.getElementById('acc-stand').textContent = p['stand no'];
+  document.getElementById('acc-litres').textContent = Math.round(p['litres left']).toLocaleString() + ' L';
+  document.getElementById('acc-loan').textContent = Math.round(p['loan litres']).toLocaleString() + ' L';
+  document.getElementById('acc-due').textContent = p['loan due'] || 'None';
+  const badge = document.getElementById('acc-status');
+  badge.textContent = p['status'];
+  badge.className = 'badge badge-' + (p['status'] === 'Low Credit' ? 'Low' : p['status']);
+}
+
+function refreshMapLayer() {
+  const ml = getML();
+  if (!ml) return;
+  ml.eachLayer(function(layer) {
+    const p = layer.feature.properties;
+    const color = p['status'] === 'Faulty' ? '#ef4444' : (p['status'] === 'Low Credit' ? '#f59e0b' : '#22c55e');
+    if (layer.setStyle) layer.setStyle({ fillColor: color, color: '#1e293b' });
+  });
+}
+
+function processTopUp() {
+  if (!currentFeature) return;
+  const p = currentFeature.properties;
+  const msg = document.getElementById('topup-msg');
+  if (p['status'] === 'Faulty') { msg.innerHTML = '<div class="err-box">Meter valve is Faulty. Top-ups paused.</div>'; return; }
+  const usd = parseFloat(document.getElementById('pay-usd').value);
+  if (isNaN(usd) ? true : usd <= 0) { msg.innerHTML = '<div class="err-box">Enter a valid USD amount.</div>'; return; }
+  const purchased = Math.round(usd * 1000);
+  const debt = Number(p['loan litres']) || 0;
+  let repaid = 0, net = purchased;
+  if (debt > 0) {
+    if (purchased >= debt) { repaid = debt; net = purchased - debt; p['loan litres'] = 0; p['loan due'] = 'None'; }
+    else { repaid = purchased; net = 0; p['loan litres'] = debt - purchased; }
+  }
+  p['litres left'] = (Number(p['litres left']) || 0) + net;
+  if (p['litres left'] >= 500) p['status'] = 'Active';
+  saveState(); updateUI(); refreshMapLayer();
+  const token = generateSTSToken();
+  const note = repaid > 0 ? '<br><span style="color:#fde047;">Auto-deducted ' + repaid + ' L loan!</span>' : '';
+  msg.innerHTML = '<div class="token-box"><strong>' + document.getElementById('pay-method').value + ' ($' + usd.toFixed(2) + ')</strong><br>Net Credited: <strong>' + net.toLocaleString() + ' L</strong>' + note + '<span class="token-code">' + token + '</span>Enter 20-digit STS token on meter.</div>';
+}
+
+function processBorrow() {
+  if (!currentFeature) return;
+  const p = currentFeature.properties;
+  const msg = document.getElementById('borrow-msg');
+  if (p['status'] === 'Faulty') { msg.innerHTML = '<div class="err-box">Faulty meter cannot borrow.</div>'; return; }
+  if ((Number(p['loan litres']) || 0) > 0) { msg.innerHTML = '<div class="err-box">Settle existing loan (' + p['loan litres'] + ' L) first.</div>'; return; }
+  if ((Number(p['litres left']) || 0) >= 500) { msg.innerHTML = '<div class="err-box">Reserved for balances under 500 L.</div>'; return; }
+  const principal = parseInt(document.getElementById('borrow-amount').value, 10);
+  const totalRepay = Math.round(principal * 1.10);
+  const dueDate = new Date(); dueDate.setDate(dueDate.getDate() + 14);
+  const dueStr = dueDate.toISOString().slice(0, 10);
+  p['litres left'] = (Number(p['litres left']) || 0) + principal;
+  p['loan litres'] = totalRepay;
+  p['loan due'] = dueStr;
+  if (p['litres left'] >= 500) p['status'] = 'Active';
+  saveState(); updateUI(); refreshMapLayer();
+  const token = generateSTSToken();
+  msg.innerHTML = '<div class="token-box"><strong>Loan Approved (' + principal + ' L)</strong><br>Repay <strong>' + totalRepay + ' L</strong> by <strong>' + dueStr + '</strong>:<span class="token-code">' + token + '</span>Enter 20-digit STS token on meter.</div>';
+}
+</script>
+   </body>
+</html>

@@ -1,0 +1,1 @@
+var json_depot_1 = {"type":"FeatureCollection","name":"depot_1","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:OGC:1.3:CRS84"}},"features":[{"type":"Feature","properties":{"fid":"1"},"geometry":{"type":"Point","coordinates":[30.978781172142448,-17.819229700007341]}}]}

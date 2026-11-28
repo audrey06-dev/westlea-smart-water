@@ -733,10 +733,31 @@
         </div>
       </div>
 
-      <div class="cp-card">
-        <strong style="color:#f87171; font-size:13px;">🚨 Faulty Meters (Click to Zoom on Map)</strong>
+           <div class="cp-card">
+        <strong style="color:#f87171; font-size:13px;">🚨 Faulty Meters (Select to Navigate)</strong>
         <div id="adm-fault-list" style="margin-top:6px;"></div>
-      </div>
+                       <div id="nav-status-box" style="display:none; margin-top:10px; background:#0f172a; border:1px solid #1a73e8; border-radius:8px; overflow:hidden; font-size:12px;">
+          <div style="background:#1a73e8; color:#fff; padding:9px 12px; display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <div style="font-size:10px; text-transform:uppercase; opacity:0.9;">Technician Navigation</div>
+              <strong id="nav-target-title" style="font-size:13px;">Select a faulty meter</strong>
+            </div>
+            <div style="text-align:right;">
+              <strong id="nav-eta-badge" style="font-size:15px; display:block;">-- min</strong>
+              <span id="nav-dist-badge" style="font-size:11px; opacity:0.95;">-- km</span>
+            </div>
+          </div>
+          <div style="padding:10px;">
+            <div style="font-size:11px; color:#cbd5e1; margin-bottom:8px;">
+              📍 <strong>Target:</strong> <span id="nav-dest-label">-</span>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="cp-btn cp-btn-primary" style="background:#1a73e8; font-size:11px; padding:8px; flex:1;" onclick="startLiveNavigation(true)">▶ Simulate Drive</button>
+              <button class="cp-btn cp-btn-green" style="font-size:11px; padding:8px; margin-top:0; flex:1;" onclick="startLiveNavigation(false)">📍 Live GPS</button>
+            </div>
+          </div>
+        </div>
+
 
       <button class="cp-btn" style="background:#334155; color:#cbd5e1; width:100%; font-size:11px;" onclick="resetDemoData()">Reset Demo Database</button>
     </div>
@@ -938,6 +959,332 @@ function processBorrow() {
   const token = generateSTSToken();
   msg.innerHTML = '<div class="token-box"><strong>Loan Approved (' + principal + ' L)</strong><br>Repay <strong>' + totalRepay + ' L</strong> by <strong>' + dueStr + '</strong>:<span class="token-code">' + token + '</span>Enter 20-digit STS token on meter.</div>';
 }
+let techMarker = null;
+let activeRouteLine = null;
+let activeRouteBorder = null;
+let gpsWatchId = null;
+let simTimer = null;
+let selectedFaultFeature = null;
+let baseTilesAdded = false;
+
+(function injectGpsStyles() {
+  if (document.getElementById('gps-nav-styles')) return;
+  const st = document.createElement('style');
+  st.id = 'gps-nav-styles';
+  st.innerHTML =
+    '@keyframes gpsPulse { 0% { transform: scale(0.9); opacity: 0.85; } 70% { transform: scale(2.2); opacity: 0; } 100% { transform: scale(2.2); opacity: 0; } }' +
+    '.gps-dot-wrap { position: relative; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; }' +
+    '.gps-halo { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: rgba(66, 133, 244, 0.45); animation: gpsPulse 1.8s infinite; }' +
+    '.gps-core { position: relative; width: 16px; height: 16px; border-radius: 50%; background: #1a73e8; border: 3px solid #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.45); }' +
+    '#map-hud-banner { position: fixed; top: 14px; left: 14px; width: 350px; max-width: calc(100vw - 430px); background: #0f172a; color: #fff; border-left: 5px solid #1a73e8; border-radius: 10px; padding: 10px 14px; z-index: 9000; box-shadow: 0 8px 24px rgba(0,0,0,0.45); font-family: "Segoe UI", Arial, sans-serif; display: none; }' +
+    'body.admin-mode #map-hud-banner.active { display: flex; align-items: center; gap: 12px; }';
+  document.head.appendChild(st);
+
+  const hud = document.createElement('div');
+  hud.id = 'map-hud-banner';
+  hud.innerHTML =
+    '<div id="hud-icon" style="background:#1a73e8; width:36px; height:36px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;">🧭</div>' +
+    '<div style="flex:1; min-width:0;">' +
+      '<div id="hud-step" style="font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Select a faulty meter</div>' +
+      '<div id="hud-sub" style="font-size:11px; color:#94a3b8; margin-top:2px;">Technician Navigation Ready</div>' +
+    '</div>';
+  document.body.appendChild(hud);
+})();
+
+function ensureBasemap() {
+  if (baseTilesAdded ? true : typeof map === 'undefined') return;
+  L.tileLayer('https://cartocdn.com{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    maxZoom: 19
+  }).addTo(map).bringToBack();
+  baseTilesAdded = true;
+}
+
+function hideStaticFaultLayer() {
+  const fk = Object.keys(window).find(function(x) { return x.indexOf('layer_') === 0 ? x.indexOf('fault') !== -1 : false; });
+  if (fk ? (window[fk] ? typeof map !== 'undefined' : false) : false) {
+    if (map.hasLayer(window[fk])) map.removeLayer(window[fk]);
+  }
+}
+
+function getDepotLatLng(fallbackLat, fallbackLng) {
+  const dk = Object.keys(window).find(function(x) { return x.indexOf('json_') === 0 ? x.indexOf('depot') !== -1 : false; });
+  const dd = dk ? window[dk] : null;
+  if (dd ? (dd.features ? dd.features.length > 0 : false) : false) {
+    const c = dd.features.at(0).geometry.coordinates;
+    return new L.LatLng(c.at(1), c.at(0));
+  }
+  return new L.LatLng(fallbackLat, fallbackLng);
+}
+
+function formatDist(m) {
+  return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
+}
+
+function formatEta(seconds) {
+  const mins = Math.max(1, Math.round(seconds / 60));
+  if (mins < 60) return mins + ' min';
+  return Math.floor(mins / 60) + ' hr ' + (mins % 60) + ' min';
+}
+
+function placeOrMoveGpsDot(latLng) {
+  if (!techMarker) {
+    const gpsIcon = L.divIcon({
+      className: '',
+      html: '<div class="gps-dot-wrap"><div class="gps-halo"></div><div class="gps-core"></div></div>',
+      iconSize: new L.Point(26, 26),
+      iconAnchor: new L.Point(13, 13)
+    });
+    techMarker = L.marker(latLng, { icon: gpsIcon }).addTo(map);
+  } else {
+    techMarker.setLatLng(latLng);
+  }
+}
+
+function snapToLocalRoads(startPt, destPt) {
+  const rk = Object.keys(window).find(function(x) { return x.indexOf('json_') === 0 ? x.indexOf('roads') !== -1 : false; });
+  const rd = rk ? window[rk] : null;
+  if (!rd) return [startPt, destPt];
+
+  let nodes = [], adj = [], mapIdx = {};
+  function addPt(lat, lng) {
+    const k = lat.toFixed(5) + ',' + lng.toFixed(5);
+    if (mapIdx[k] !== undefined) return mapIdx[k];
+    const id = nodes.length;
+    nodes.push(new L.LatLng(lat, lng));
+    adj.push([]);
+    mapIdx[k] = id;
+    return id;
+  }
+
+  rd.features.forEach(function(f) {
+    if (!f.geometry) return;
+    const lines = f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [f.geometry.coordinates];
+    lines.forEach(function(line) {
+      for (let i = 0; i < line.length - 1; i++) {
+        const u = addPt(line.at(i).at(1), line.at(i).at(0));
+        const v = addPt(line.at(i + 1).at(1), line.at(i + 1).at(0));
+        const d = nodes.at(u).distanceTo(nodes.at(v));
+        adj.at(u).push({ to: v, d: d });
+        adj.at(v).push({ to: u, d: d });
+      }
+    });
+  });
+
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const d = nodes.at(i).distanceTo(nodes.at(j));
+      if (d > 0 ? d < 30 : false) { adj.at(i).push({ to: j, d: d }); adj.at(j).push({ to: i, d: d }); }
+    }
+  }
+
+  function nearest(pt) {
+    let b = 0, bd = Infinity;
+    nodes.forEach(function(n, idx) { const d = pt.distanceTo(n); if (d < bd) { bd = d; b = idx; } });
+    return b;
+  }
+
+  const s = nearest(startPt), e = nearest(destPt);
+  const dist = new Array(nodes.length).fill(Infinity);
+  const prev = new Array(nodes.length).fill(-1);
+  const vis = new Array(nodes.length).fill(false);
+  dist[s] = 0;
+
+  for (let step = 0; step < nodes.length; step++) {
+    let u = -1, best = Infinity;
+    for (let i = 0; i < nodes.length; i++) if (!vis[i] ? dist[i] < best : false) { best = dist[i]; u = i; }
+    if (u === -1 ? true : u === e) break;
+    vis[u] = true;
+    adj.at(u).forEach(function(ed) {
+      if (!vis[ed.to] ? dist[u] + ed.d < dist[ed.to] : false) { dist[ed.to] = dist[u] + ed.d; prev[ed.to] = u; }
+    });
+  }
+
+  let path = [destPt], c = e;
+  while (c !== -1) { path.unshift(nodes.at(c)); c = prev[c]; }
+  path.unshift(startPt);
+  return path;
+}
+
+function fetchAndDrawRoute(startPt, destPt, animateDemo) {
+  ensureBasemap();
+  placeOrMoveGpsDot(startPt);
+
+  // If within Westlea (< 5 km), route strictly along your QGIS road network so it follows every street corner!
+  if (startPt.distanceTo(destPt) < 5000) {
+    const roadPath = snapToLocalRoads(startPt, destPt);
+    let m = 0;
+    for (let i = 1; i < roadPath.length; i++) m += roadPath.at(i - 1).distanceTo(roadPath.at(i));
+    renderRouteOnMap(roadPath, m, m / 10, animateDemo);
+    return;
+  }
+
+  // If far away (e.g., Live GPS from Bulawayo to Harare), fetch highway route
+   const url = 'https://openstreetmap.de' +
+    startPt.lng + ',' + startPt.lat + ';' + destPt.lng + ',' + destPt.lat +
+    '?overview=full&geometries=geojson';
+
+  fetch(url)
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      let coords = [startPt, destPt], distMeters = startPt.distanceTo(destPt), durSeconds = distMeters / 16;
+      if (data.routes ? data.routes.length > 0 : false) {
+        coords = data.routes.at(0).geometry.coordinates.map(function(c) { return new L.LatLng(c.at(1), c.at(0)); });
+        distMeters = data.routes.at(0).distance;
+        durSeconds = data.routes.at(0).duration;
+      }
+      renderRouteOnMap(coords, distMeters, durSeconds, animateDemo);
+    })
+    .catch(function() {
+      const d = startPt.distanceTo(destPt);
+      renderRouteOnMap([startPt, destPt], d, d / 16, animateDemo);
+    });
+}
+
+
+function renderRouteOnMap(coords, distMeters, durSeconds, animateDemo) {
+  if (activeRouteLine) map.removeLayer(activeRouteLine);
+  if (activeRouteBorder) map.removeLayer(activeRouteBorder);
+
+  activeRouteBorder = L.polyline(coords, { color: '#174ea6', weight: 8, opacity: 0.9 }).addTo(map);
+  activeRouteLine = L.polyline(coords, { color: '#4285f4', weight: 5, opacity: 1 }).addTo(map);
+  map.fitBounds(activeRouteLine.getBounds(), { paddingTopLeft: new L.Point(60, 80), paddingBottomRight: new L.Point(60, 60) });
+
+  const distStr = formatDist(distMeters);
+  const etaStr = formatEta(durSeconds);
+
+  document.getElementById('nav-eta-badge').textContent = etaStr;
+  document.getElementById('nav-dist-badge').textContent = distStr;
+  document.getElementById('hud-icon').textContent = '🧭';
+  document.getElementById('hud-step').textContent = distStr + ' • ' + etaStr + ' drive';
+  document.getElementById('hud-sub').textContent = 'To ' + selectedFaultFeature.properties['metre id'] + ' (Stand ' + selectedFaultFeature.properties['stand no'] + ')';
+
+  if (animateDemo) {
+    // Resample into 40 smooth equal steps
+    let smooth = [];
+    for (let s = 0; s <= 40; s++) {
+      const t = s / 40;
+      const exactIdx = t * (coords.length - 1);
+      const i0 = Math.floor(exactIdx);
+      const i1 = Math.min(coords.length - 1, i0 + 1);
+      const frac = exactIdx - i0;
+      const p0 = coords.at(i0);
+      const p1 = coords.at(i1);
+      smooth.push(new L.LatLng(p0.lat + (p1.lat - p0.lat) * frac, p0.lng + (p1.lng - p0.lng) * frac));
+    }
+
+    let step = 0;
+    simTimer = setInterval(function() {
+      step++;
+      if (step >= smooth.length) {
+        clearInterval(simTimer);
+        placeOrMoveGpsDot(smooth.at(smooth.length - 1));
+        document.getElementById('nav-eta-badge').textContent = 'Arrived';
+        document.getElementById('nav-dist-badge').textContent = '0 m';
+        document.getElementById('hud-icon').textContent = '🏁';
+        document.getElementById('hud-step').textContent = 'Arrived at ' + selectedFaultFeature.properties['metre id'];
+        return;
+      }
+      placeOrMoveGpsDot(smooth.at(step));
+      const leftRatio = (smooth.length - 1 - step) / (smooth.length - 1);
+      document.getElementById('nav-dist-badge').textContent = formatDist(distMeters * leftRatio);
+      document.getElementById('nav-eta-badge').textContent = formatEta(durSeconds * leftRatio);
+      document.getElementById('hud-step').textContent = formatDist(distMeters * leftRatio) + ' • ' + formatEta(durSeconds * leftRatio) + ' left';
+    }, 250);
+  }
+}
+
+function previewGoogleRoute(feat) {
+  if (!feat ? true : typeof map === 'undefined') return;
+  selectedFaultFeature = feat;
+  hideStaticFaultLayer();
+  ensureBasemap();
+
+  if (gpsWatchId !== null) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
+  if (simTimer) { clearInterval(simTimer); simTimer = null; }
+
+  const destPt = new L.LatLng(feat.geometry.coordinates.at(1), feat.geometry.coordinates.at(0));
+  const depotPt = getDepotLatLng(destPt.lat - 0.0025, destPt.lng - 0.0020);
+
+  document.getElementById('nav-status-box').style.display = 'block';
+  document.getElementById('nav-target-title').textContent = feat.properties['metre id'] + ' • Stand ' + feat.properties['stand no'];
+  document.getElementById('nav-dest-label').textContent = feat.properties['customer'] + ' (Stand ' + feat.properties['stand no'] + ')';
+
+  const hud = document.getElementById('map-hud-banner');
+  hud.classList.add('active');
+
+  // Immediately draw the clean street route from Depot so user sees it right away
+  fetchAndDrawRoute(depotPt, destPt, false);
+}
+
+const origRenderAdmin = renderAdminSummary;
+renderAdminSummary = function() {
+  origRenderAdmin();
+  hideStaticFaultLayer();
+  ensureBasemap();
+  const md = getMD();
+  const ml = getML();
+  if (!md) return;
+
+  if (ml) {
+    ml.eachLayer(function(layer) {
+      layer.off('click');
+      layer.on('click', function() {
+        if (layer.feature ? layer.feature.properties['status'] === 'Faulty' : false) {
+          previewGoogleRoute(layer.feature);
+        }
+      });
+    });
+  }
+
+  const faultyList = md.features.filter(function(f) { return f.properties['status'] === 'Faulty'; });
+  const listEl = document.getElementById('adm-fault-list');
+  listEl.innerHTML = faultyList.length === 0 ? '<div style="font-size:12px; color:#94a3b8;">No active faults.</div>' : '';
+
+  faultyList.forEach(function(f) {
+    const p = f.properties;
+    const div = document.createElement('div');
+    div.className = 'fault-item';
+    div.innerHTML = '<span><strong>' + p['metre id'] + '</strong> (Stand ' + p['stand no'] + ')</span><span style="color:#4285f4; font-weight:700;">Navigate 🧭</span>';
+    div.onclick = function() { previewGoogleRoute(f); };
+    listEl.appendChild(div);
+  });
+};
+function startLiveNavigation(useDemo) {
+  if (!selectedFaultFeature ? true : typeof map === 'undefined') return;
+  if (gpsWatchId !== null) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
+  if (simTimer) { clearInterval(simTimer); simTimer = null; }
+
+  const destPt = new L.LatLng(selectedFaultFeature.geometry.coordinates.at(1), selectedFaultFeature.geometry.coordinates.at(0));
+
+  if (useDemo) {
+    const depotPt = getDepotLatLng(destPt.lat - 0.0025, destPt.lng - 0.0020);
+    fetchAndDrawRoute(depotPt, destPt, true);
+    return;
+  }
+
+  if (!navigator.geolocation) {
+    document.getElementById('hud-step').textContent = 'GPS unavailable on this device';
+    return;
+  }
+
+  document.getElementById('hud-icon').textContent = '📡';
+  document.getElementById('hud-step').textContent = 'Acquiring your live GPS...';
+  document.getElementById('hud-sub').textContent = 'Allow location permission if prompted';
+
+  gpsWatchId = navigator.geolocation.watchPosition(
+    function(pos) {
+      const userPt = new L.LatLng(pos.coords.latitude, pos.coords.longitude);
+      fetchAndDrawRoute(userPt, destPt, false);
+    },
+    function() {
+      document.getElementById('hud-icon').textContent = '⚠️';
+      document.getElementById('hud-step').textContent = 'GPS blocked on local file';
+      document.getElementById('hud-sub').textContent = 'Upload to GitHub HTTPS link or click Simulate Drive';
+    },
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+  );
+}
 </script>
-   </body>
+</body>
 </html>
